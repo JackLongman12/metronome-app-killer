@@ -76,7 +76,6 @@ import kotlinx.coroutines.launch
 private enum class Tab(val label: String, val icon: ImageVector) {
     METRONOME("Metronome", AppIcons.Metronome),
     PRACTICE("Practice", AppIcons.Target),
-    SETLISTS("Setlists", AppIcons.List),
     SETTINGS("Settings", AppIcons.Tune),
 }
 
@@ -176,7 +175,6 @@ class MainActivity : ComponentActivity() {
             )
         }
         val snackbar = remember { SnackbarHostState() }
-        val setlists = App.from(this).setlists
         val scope = rememberCoroutineScope()
 
         // Keep the screen on while the click is running.
@@ -225,26 +223,6 @@ class MainActivity : ComponentActivity() {
             },
         ) { padding ->
             Column(Modifier.fillMaxSize().padding(padding)) {
-                // LEARN: playing an item of a setlist loads its saved settings into the
-                // metronome and shows the Metronome tab.
-                val playSetItem: (String, Int) -> Unit = { listId, index ->
-                    setlists.get(listId)?.items?.getOrNull(index)?.let { item ->
-                        setlists.setActive(listId, index)
-                        metronome.restore(item.settings)
-                        tab = Tab.METRONOME
-                    }
-                }
-                val active by setlists.active.collectAsStateWithLifecycle()
-                val lists by setlists.lists.collectAsStateWithLifecycle()
-                val activeList = active?.let { (id, _) -> lists.firstOrNull { it.id == id } }
-                if (activeList != null && screen == Screen.MAIN && tab == Tab.METRONOME) {
-                    com.metronomekiller.app.setlists.SetlistStrip(
-                        activeList, active!!.second,
-                        onPrev = { playSetItem(activeList.id, active!!.second - 1) },
-                        onNext = { playSetItem(activeList.id, active!!.second + 1) },
-                        onClose = { setlists.setActive(null) },
-                    )
-                }
                 if (screen == Screen.CALIBRATION) {
                     CalibrationScreen(metronome, onBack = { screen = Screen.MAIN })
                 } else when (tab) {
@@ -256,9 +234,6 @@ class MainActivity : ComponentActivity() {
                     })
                     Tab.PRACTICE -> com.metronomekiller.app.practice.PracticeScreen(
                         App.from(this@MainActivity).practice, metronome, onPlay = askNotifications,
-                    )
-                    Tab.SETLISTS -> com.metronomekiller.app.setlists.SetlistsScreen(
-                        setlists, metronome, onPlay = playSetItem,
                     )
                 }
             }

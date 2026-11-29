@@ -11,7 +11,7 @@ package com.metronomekiller.app.engine
  *
  * Why C++ at all? Audio runs on a real-time thread that must never pause.
  * Kotlin/Java has a garbage collector that can freeze threads for a few ms,
- * which you'd hear as a glitch. C++ with Google's Oboe library gives us the
+ * which you'd hear as a glitch. C++ talking straight to AAudio gives us the
  * lowest-latency audio path Android has.
  *
  * Don't call these directly from UI code — go through [MetronomeController].

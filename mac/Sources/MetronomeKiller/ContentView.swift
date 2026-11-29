@@ -1,12 +1,12 @@
 import SwiftUI
 
-/** The window: a sidebar with the four sections, and the chosen one on the right. */
+/** The window: a sidebar with the two sections, and the chosen one on the right. */
 struct ContentView: View {
     enum Section: String, CaseIterable, Identifiable {
-        case metronome = "Metronome", practice = "Practice", setlists = "Setlists"
+        case metronome = "Metronome", practice = "Practice"
         var id: String { rawValue }
         var icon: String {
-            switch self { case .metronome: "metronome"; case .practice: "target"; case .setlists: "list.bullet" }
+            switch self { case .metronome: "metronome"; case .practice: "target" }
         }
     }
 
@@ -23,7 +23,6 @@ struct ContentView: View {
                     Text("Space  start / stop")
                     Text("↑ ↓  tempo")
                     Text("T  tap")
-                    Text("PgDn PgUp  setlist")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -33,11 +32,9 @@ struct ContentView: View {
         } detail: {
             VStack(spacing: 0) {
                 UpdateBanner()
-                if app.section == .metronome { SetlistStrip() }
                 switch app.section {
                 case .metronome: MetronomeView()
                 case .practice: PracticeView()
-                case .setlists: SetlistsView()
                 }
             }
             .overlay { BeatFlash().allowsHitTesting(false) }

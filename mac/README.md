@@ -16,18 +16,17 @@ After that it opens normally. It checks GitHub for a new version every time it o
 
 ## Uninstall
 
-**Metronome Killer menu → Uninstall Metronome Killer…** removes the app and everything it created: settings, setlists, practice history, caches, and the files macOS keeps for every app. The full list is in `Sources/MetronomeKiller/AppFiles.swift`.
+**Metronome Killer menu → Uninstall Metronome Killer…** removes the app and everything it created: settings, practice history, caches, and the files macOS keeps for every app. The full list is in `Sources/MetronomeKiller/AppFiles.swift`.
 
 ## What's here so far
 
 - The metronome: odd, decimal and irrational time signatures, accents, subdivisions, 20 sounds (12 recorded), tap tempo, and keyboard shortcuts (Space, ↑/↓, Shift+↑/↓, T).
 - Practice: speed trainer, gap click (with timing check), timing check, subdivision ladder and polyrhythm, plus a daily timer and history. On the tap pad, click or press T.
-- Setlists: metronome settings in playing order. Next / Previous from the strip at the top, Page Down / Page Up, ⌘] / ⌘[, or the ⏭ / ⏮ media keys.
 - Mac-only:
   - **Beat flash** (Settings → General): the window flashes on each beat, or only on accents.
   - **Menu bar metronome**: start/stop, tempo and tap from the menu bar. It can keep running there with the window closed (Settings → General).
   - **Audio output** (Settings → Audio): play through a chosen device, and put the click on any pair of an interface's outputs (e.g. 3–4 for headphones only).
-  - **Media keys, AirPods and Control Center**: play/pause, and ⏭ / ⏮ for the next setlist item.
+  - **Media keys, AirPods and Control Center**: play/pause.
 - Self-update and clean uninstall.
 
 ## Building

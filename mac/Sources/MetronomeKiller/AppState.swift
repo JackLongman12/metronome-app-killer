@@ -2,9 +2,9 @@ import Combine
 import SwiftUI
 
 /**
- * Which page is showing, and one place that knows what "play", "next" and
- * "previous" mean right now. The keyboard, the menu bar, and media keys
- * pedals all come through here, so they always do the same thing.
+ * Which page is showing, and one place that knows what "play" means right now.
+ * The keyboard, the menu bar and the media keys all come through here, so they
+ * always do the same thing.
  */
 @MainActor
 final class AppState: ObservableObject {
@@ -14,12 +14,11 @@ final class AppState: ObservableObject {
     // these objects; AppState only points at them.
     weak var metronome: Metronome?
     weak var practice: Practice?
-    weak var setlists: SetlistStore?
 
     private var watch: [AnyCancellable] = []
 
-    func connect(_ m: Metronome, _ p: Practice, _ s: SetlistStore) {
-        metronome = m; practice = p; setlists = s
+    func connect(_ m: Metronome, _ p: Practice) {
+        metronome = m; practice = p
         watch = [
             // Media keys and Control Center show the metronome while it plays.
             m.$playing.removeDuplicates().sink { [weak m] playing in
@@ -38,23 +37,4 @@ final class AppState: ObservableObject {
         if section == .practice, let practice { practice.toggle(); return }
         metronome?.togglePlay()
     }
-
-    // ── Setlists ────────────────────────────────────────────────────────────
-
-    /** Load item [index] of setlist [list] into the metronome and show it. */
-    func playSetItem(_ list: String, _ index: Int) {
-        guard let setlists, let l = setlists.get(list), l.items.indices.contains(index) else { return }
-        setlists.active = (list, index)
-        if practice?.running != nil { practice?.stop() }
-        metronome?.apply(l.items[index].settings)
-        section = .metronome
-    }
-
-    /** Next (+1) or previous (−1) item of the setlist you're playing through. */
-    func stepSetlist(_ by: Int) {
-        guard let a = setlists?.active else { return }
-        playSetItem(a.list, a.index + by)
-    }
-
-    var setlistActive: Bool { setlists?.active != nil }
 }

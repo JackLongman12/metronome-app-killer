@@ -22,18 +22,21 @@ android {
 
     defaultConfig {
         applicationId = "com.metronomekiller.app"
-        minSdk = 26
+        // 27 = Android 8.1, the first version with a dependable AAudio (our audio output).
+        minSdk = 27
         targetSdk = 36
         versionCode = buildNumber
         versionName = "0.1.$buildNumber"
         buildConfigField("String", "GITHUB_REPO", "\"$githubRepo\"")
 
         // Only ship 64-bit ARM code: that's every phone from the last ~8 years,
-        // and it keeps the APK small (ONNX Runtime alone is big per CPU type).
+        // and it keeps the APK small.
         // Debug builds also include x86_64 so they run on PC emulators.
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
-            cmake { arguments += "-DANDROID_STL=c++_shared" }
+            // The C++ runtime is linked into our one library instead of shipping
+            // as its own 1.4 MB libc++_shared.so.
+            cmake { arguments += "-DANDROID_STL=c++_static" }
         }
     }
 
@@ -76,6 +79,10 @@ android {
         }
     }
 
+    // Only English text from the libraries (Compose ships dozens of languages we
+    // don't translate the app into anyway): a smaller resources file.
+    androidResources { localeFilters += listOf("en") }
+
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -89,16 +96,12 @@ android {
     buildFeatures {
         compose = true
         buildConfig = true
-        // "Prefab" lets C++ libraries ship inside normal Gradle dependencies;
-        // it's how CMake's find_package(oboe) finds Oboe.
-        prefab = true
     }
 }
 
 dependencies {
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.android)
-    implementation(libs.oboe)
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

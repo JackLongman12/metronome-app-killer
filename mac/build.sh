@@ -17,8 +17,10 @@ BUILD="${BUILD_NUMBER:-1}"
 REPO="${GITHUB_REPOSITORY:-JackLongman12/metronome-app-killer}"
 
 # Apple Silicon only (M1 and newer): one architecture keeps the app small.
-swift build -c release --arch arm64
-BIN="$(swift build -c release --arch arm64 --show-bin-path)/MetronomeKiller"
+# -Osize: the Swift (UI) code is optimised for size; the audio engine is C++ and stays -O3.
+SWIFT_FLAGS="-c release --arch arm64 -Xswiftc -Osize"
+swift build $SWIFT_FLAGS
+BIN="$(swift build $SWIFT_FLAGS --show-bin-path)/MetronomeKiller"
 
 APP="build/Metronome Killer.app"
 rm -rf build
@@ -46,7 +48,8 @@ ditto -c -k --keepParent "$APP" "build/MetronomeKiller-mac-b$BUILD.zip"
 mkdir -p build/dmg
 cp -R "$APP" build/dmg/
 ln -s /Applications build/dmg/Applications
-hdiutil create -volname "Metronome Killer" -srcfolder build/dmg -ov -format UDZO "build/MetronomeKiller-mac-b$BUILD.dmg"
+# ULMO = LZMA compression: a smaller .dmg than the usual UDZO (needs macOS 10.15+, we need 13).
+hdiutil create -volname "Metronome Killer" -srcfolder build/dmg -ov -format ULMO "build/MetronomeKiller-mac-b$BUILD.dmg"
 rm -rf build/dmg
 
 ls -la build

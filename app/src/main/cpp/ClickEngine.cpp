@@ -4,6 +4,7 @@
 #include <cmath>
 #include <ctime>
 #include <limits>
+#include <thread>
 
 #define LOG_TAG "ClickEngine"
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO, LOG_TAG, __VA_ARGS__)
@@ -240,39 +241,55 @@ void ClickEngine::resetTimeline() {
     ringCount_.store(0);
 }
 
-bool ClickEngine::openStream() {
-    oboe::AudioStreamBuilder b;
-    b.setDirection(oboe::Direction::Output)
-        ->setPerformanceMode(oboe::PerformanceMode::LowLatency)
-        ->setSharingMode(oboe::SharingMode::Exclusive)
-        ->setFormat(oboe::AudioFormat::Float)
-        ->setChannelCount(oboe::ChannelCount::Mono)
-        ->setUsage(oboe::Usage::Media)
-        ->setContentType(oboe::ContentType::Sonification)
-        ->setDataCallback(this)
-        ->setErrorCallback(this);
+namespace {
+// AAudio is a C API: it calls plain functions with a "user data" pointer, which
+// is our engine. These hop from there into the member functions.
+aaudio_data_callback_result_t dataTrampoline(AAudioStream* s, void* user, void* data, int32_t n) {
+    return static_cast<ClickEngine*>(user)->onAudioReady(s, static_cast<float*>(data), n);
+}
+void errorTrampoline(AAudioStream* s, void* user, aaudio_result_t err) {
+    static_cast<ClickEngine*>(user)->onStreamError(s, err);
+}
+}  // namespace
 
-    std::shared_ptr<oboe::AudioStream> s;
-    oboe::Result r = b.openStream(s);
-    if (r != oboe::Result::OK) {
-        LOGE("openStream failed: %s", oboe::convertToText(r));
+bool ClickEngine::openStream() {
+    AAudioStreamBuilder* b = nullptr;
+    if (AAudio_createStreamBuilder(&b) != AAUDIO_OK) return false;
+    AAudioStreamBuilder_setDirection(b, AAUDIO_DIRECTION_OUTPUT);
+    AAudioStreamBuilder_setPerformanceMode(b, AAUDIO_PERFORMANCE_MODE_LOW_LATENCY);
+    AAudioStreamBuilder_setSharingMode(b, AAUDIO_SHARING_MODE_EXCLUSIVE);
+    AAudioStreamBuilder_setFormat(b, AAUDIO_FORMAT_PCM_FLOAT);
+    AAudioStreamBuilder_setChannelCount(b, 1);
+    // Usage and content type only exist from Android 9; older phones skip them.
+    if (__builtin_available(android 28, *)) {
+        AAudioStreamBuilder_setUsage(b, AAUDIO_USAGE_MEDIA);
+        AAudioStreamBuilder_setContentType(b, AAUDIO_CONTENT_TYPE_SONIFICATION);
+    }
+    AAudioStreamBuilder_setDataCallback(b, dataTrampoline, this);
+    AAudioStreamBuilder_setErrorCallback(b, errorTrampoline, this);
+
+    AAudioStream* raw = nullptr;
+    aaudio_result_t r = AAudioStreamBuilder_openStream(b, &raw);
+    AAudioStreamBuilder_delete(b);
+    if (r != AAUDIO_OK || raw == nullptr) {
+        LOGE("openStream failed: %s", AAudio_convertResultToText(r));
         return false;
     }
-    sampleRate_.store(s->getSampleRate());
-    buildVoices(s->getSampleRate());
+    std::shared_ptr<AAudioStream> s(raw, [](AAudioStream* p) { AAudioStream_close(p); });
+    const int sr = AAudioStream_getSampleRate(raw);
+    sampleRate_.store(sr);
+    buildVoices(sr);
     resetTimeline();
     // Two bursts is the usual sweet spot between latency and glitch safety.
-    s->setBufferSizeInFrames(s->getFramesPerBurst() * 2);
+    AAudioStream_setBufferSizeInFrames(raw, AAudioStream_getFramesPerBurst(raw) * 2);
     stream_ = s;
-    r = stream_->requestStart();
-    if (r != oboe::Result::OK) {
-        LOGE("requestStart failed: %s", oboe::convertToText(r));
-        stream_->close();
+    r = AAudioStream_requestStart(raw);
+    if (r != AAUDIO_OK) {
+        LOGE("requestStart failed: %s", AAudio_convertResultToText(r));
         stream_.reset();
         return false;
     }
-    LOGI("stream open: %d Hz, burst %d, api %d", s->getSampleRate(), s->getFramesPerBurst(),
-         static_cast<int>(s->getAudioApi()));
+    LOGI("stream open: %d Hz, burst %d", sr, AAudioStream_getFramesPerBurst(raw));
     return true;
 }
 
@@ -297,26 +314,26 @@ void ClickEngine::stop() {
     std::lock_guard<std::mutex> g(lock_);
     running_.store(false);
     if (stream_) {
-        stream_->stop();
-        stream_->close();
-        stream_.reset();
+        AAudioStream_requestStop(stream_.get());
+        stream_.reset(); // closes it (unless a timestamp read still holds it for a moment)
     }
 }
 
-void ClickEngine::onErrorAfterClose(oboe::AudioStream*, oboe::Result error) {
-    // Typically ErrorDisconnected when headphones/Bluetooth connect or disconnect.
-    LOGI("stream closed: %s", oboe::convertToText(error));
-    // Oboe runs this on its own thread. If stop() holds the lock right now it is
-    // already tearing the stream down, so don't wait for it (that could deadlock).
-    std::unique_lock<std::mutex> g(lock_, std::try_to_lock);
-    if (!g.owns_lock()) return;
-    stream_.reset();
-    if (running_.load()) openStream();
+void ClickEngine::onStreamError(AAudioStream* stream, aaudio_result_t error) {
+    // Typically DISCONNECTED when headphones/Bluetooth connect or disconnect.
+    LOGI("stream error: %s", AAudio_convertResultToText(error));
+    // LEARN: AAudio forbids closing or opening a stream on this callback thread,
+    // so the reopen happens on a fresh thread of our own.
+    std::thread([this, stream] {
+        std::lock_guard<std::mutex> g(lock_);
+        if (stream_.get() != stream) return; // already stopped or replaced
+        stream_.reset();
+        if (running_.load()) openStream();
+    }).detach();
 }
 
-oboe::DataCallbackResult ClickEngine::onAudioReady(oboe::AudioStream* stream, void* audioData, int32_t numFrames) {
-    auto* out = static_cast<float*>(audioData);
-    const int sr = stream->getSampleRate();
+aaudio_data_callback_result_t ClickEngine::onAudioReady(AAudioStream* stream, float* out, int32_t numFrames) {
+    const int sr = AAudioStream_getSampleRate(stream);
     int sub = subdivision_.load();
     const double bpm = bpm_.load();
     double interval = sr * 60.0 / (bpm * sub);
@@ -445,24 +462,24 @@ oboe::DataCallbackResult ClickEngine::onAudioReady(oboe::AudioStream* stream, vo
         if (clicks) { framesToNext_ -= 1.0; polyToNext_ -= 1.0; }
     }
     frame_ += numFrames;
-    return oboe::DataCallbackResult::Continue;
+    return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
 
 int64_t ClickEngine::frameToNs(int64_t frame) {
-    std::shared_ptr<oboe::AudioStream> s;
+    std::shared_ptr<AAudioStream> s;
     {
         std::lock_guard<std::mutex> g(lock_);
         s = stream_;
     }
     if (!s) return std::numeric_limits<int64_t>::min();
     const double sr = sampleRate_.load();
-    auto ts = s->getTimestamp(CLOCK_MONOTONIC);
-    if (ts) {
-        return ts.value().timestamp + static_cast<int64_t>((frame - ts.value().position) * 1e9 / sr);
+    int64_t pos = 0, timeNs = 0;
+    if (AAudioStream_getTimestamp(s.get(), CLOCK_MONOTONIC, &pos, &timeNs) == AAUDIO_OK) {
+        return timeNs + static_cast<int64_t>((frame - pos) * 1e9 / sr);
     }
     // No timestamp yet (stream just started): estimate from frames written and buffer size.
-    const int64_t written = s->getFramesWritten();
-    const int64_t buffered = s->getBufferSizeInFrames();
+    const int64_t written = AAudioStream_getFramesWritten(s.get());
+    const int64_t buffered = AAudioStream_getBufferSizeInFrames(s.get());
     return monotonicNowNs() + static_cast<int64_t>((frame - (written - buffered)) * 1e9 / sr);
 }
 

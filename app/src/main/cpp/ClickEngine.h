@@ -15,7 +15,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 #pragma once
 
-#include <oboe/Oboe.h>
+#include <aaudio/AAudio.h>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -31,17 +31,21 @@ constexpr int kMaxBeats = 16;
 constexpr int kRingSize = 128;
 
 /**
- * Sample-accurate click generator on a low-latency Oboe output stream.
+ * Sample-accurate click generator on a low-latency AAudio output stream.
+ *
+ * LEARN: AAudio is Android's own low-latency audio API (Android 8.1+). We used
+ * to go through Google's Oboe library, which wraps it; talking to AAudio
+ * directly drops Oboe and the shared C++ runtime from the APK (~570 KB).
  *
  * The audio callback counts frames between clicks, so tempo never drifts.
  * Every main beat is logged with the frame it starts on; the UI converts that
  * to wall-clock time with the stream's presentation timestamp, so visuals and
  * haptics line up with what actually comes out of the speaker/headphones.
  */
-class ClickEngine : public oboe::AudioStreamDataCallback, public oboe::AudioStreamErrorCallback {
+class ClickEngine {
 public:
     ClickEngine();
-    ~ClickEngine() override;
+    ~ClickEngine();
 
     /** [clicks] = false opens the stream silent, for sound previews. */
     bool start(bool clicks = true);
@@ -97,9 +101,9 @@ public:
     /** Signed ns between [tapNs] and the nearest beat's presentation time. INT64_MIN if unknown. */
     int64_t nearestBeatOffset(int64_t tapNs);
 
-    // oboe callbacks
-    oboe::DataCallbackResult onAudioReady(oboe::AudioStream* stream, void* audioData, int32_t numFrames) override;
-    void onErrorAfterClose(oboe::AudioStream* stream, oboe::Result error) override;
+    // AAudio calls these (through the static trampolines in ClickEngine.cpp).
+    aaudio_data_callback_result_t onAudioReady(AAudioStream* stream, float* out, int32_t numFrames);
+    void onStreamError(AAudioStream* stream, aaudio_result_t error);
 
 private:
     struct Event {
@@ -114,7 +118,9 @@ private:
     int64_t frameToNs(int64_t frame);
 
     std::mutex lock_;
-    std::shared_ptr<oboe::AudioStream> stream_;
+    // LEARN: a shared_ptr whose "deleter" closes the stream, so a thread still
+    // reading its timestamp keeps it alive until it's done.
+    std::shared_ptr<AAudioStream> stream_;
     std::atomic<bool> running_{false};
     std::atomic<int> sampleRate_{48000};
 

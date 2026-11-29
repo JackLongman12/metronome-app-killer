@@ -89,15 +89,6 @@ final class Metronome: ObservableObject {
     func setSound(_ sound: ClickSound) { edit { $0.sound = sound } }
     func setVolume(_ v: Float) { edit { $0.volume = v } }
 
-    /** Load saved settings (a setlist item). Your volume stays as it is. */
-    func apply(_ s: MetronomeSettings) {
-        edit { cur in
-            let vol = cur.volume
-            cur = s
-            cur.volume = vol
-        }
-    }
-
     /**
      * Timing check: how far a tap at [tapNs] was from the nearest click as you
      * heard it, in ms (− early, + late), or nil if no click is known.

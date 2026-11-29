@@ -15,7 +15,6 @@ struct MetronomeKillerApp: App {
     @StateObject private var metronome: Metronome
     @StateObject private var practice: Practice
     @StateObject private var updater = Updater()
-    @StateObject private var setlists = SetlistStore()
     @StateObject private var app = AppState()
     @AppStorage("menuBar") private var menuBar = true
 
@@ -33,7 +32,6 @@ struct MetronomeKillerApp: App {
                 .environmentObject(metronome)
                 .environmentObject(practice)
                 .environmentObject(updater)
-                .environmentObject(setlists)
                 .environmentObject(app)
                 .frame(minWidth: 680, minHeight: 500)
                 // Check for updates every time the app opens.
@@ -58,9 +56,6 @@ struct MetronomeKillerApp: App {
                 Button("Faster") { metronome.nudge(1) }
                 Button("Slower") { metronome.nudge(-1) }
                 Button("Tap Tempo") { metronome.tap() }
-                Divider()
-                Button("Next in Setlist") { app.stepSetlist(1) }.keyboardShortcut("]", modifiers: .command).disabled(setlists.active == nil)
-                Button("Previous in Setlist") { app.stepSetlist(-1) }.keyboardShortcut("[", modifiers: .command).disabled(setlists.active == nil)
             }
         }
 
@@ -74,7 +69,6 @@ struct MetronomeKillerApp: App {
         MenuBarExtra(isInserted: $menuBar) {
             MenuBarPanel()
                 .environmentObject(metronome)
-                .environmentObject(setlists)
                 .environmentObject(app)
         } label: {
             MenuBarIcon().environmentObject(metronome)
@@ -84,7 +78,9 @@ struct MetronomeKillerApp: App {
 
     private func setUp() {
         SongsRemoval.run()                   // once: delete what the removed Songs feature left
-        app.connect(metronome, practice, setlists)
+        // Setlists were removed (Mac build 18): delete the saved file (no-op once it's gone).
+        try? FileManager.default.removeItem(at: AppFiles.support.appendingPathComponent("setlists.json"))
+        app.connect(metronome, practice)
         _ = AudioOutput.shared               // point the engine at the chosen output
         NowPlaying.install(app)
         KeyShortcuts.install(app)
@@ -93,7 +89,7 @@ struct MetronomeKillerApp: App {
 
 /**
  * Single-key shortcuts: Space start/stop, ↑/↓ tempo (Shift: ±10), T tap tempo
- * (or a timing-check tap on Practice), Page Down / Page Up through a setlist.
+ * (or a timing-check tap on Practice).
  *
  * LEARN: a "local event monitor" sees every key press in our app before the
  * window does. We skip it while a text field is being typed in (its "field
@@ -116,8 +112,6 @@ enum KeyShortcuts {
             case 49: if e.isARepeat { return nil }; app.togglePlay()          // Space
             case 126: m.nudge(shift ? 10 : 1)                                  // ↑
             case 125: m.nudge(shift ? -10 : -1)                                // ↓
-            case 121: if app.setlistActive { app.stepSetlist(1) } else { return e }    // Page Down
-            case 116: if app.setlistActive { app.stepSetlist(-1) } else { return e }   // Page Up
             // Speed trainer, while it plays on the Practice page: ← → skip a step, H holds.
             // (Here rather than as button shortcuts, so typing in a box isn't affected.)
             case 123, 124, 4:

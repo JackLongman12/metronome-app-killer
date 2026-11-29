@@ -11,7 +11,6 @@ import SwiftUI
 struct MenuBarPanel: View {
     @EnvironmentObject private var m: Metronome
     @EnvironmentObject private var app: AppState
-    @EnvironmentObject private var setlists: SetlistStore
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -42,11 +41,6 @@ struct MenuBarPanel: View {
                     Label(m.playing ? "Stop" : "Start", systemImage: m.playing ? "stop.fill" : "play.fill").frame(minWidth: 70)
                 }
                 .buttonStyle(.borderedProminent).tint(.mkTealDark)
-            }
-            if let a = setlists.active, let list = setlists.get(a.list), list.items.indices.contains(a.index + 1) {
-                Button { app.stepSetlist(1) } label: {
-                    Text("Next: \(list.items[a.index + 1].name)").lineLimit(1).frame(maxWidth: .infinity)
-                }
             }
             Divider()
             HStack {

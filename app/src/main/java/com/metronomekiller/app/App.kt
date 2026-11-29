@@ -16,8 +16,6 @@ class App : Application() {
         private set
     lateinit var metronome: MetronomeController
         private set
-    lateinit var setlists: com.metronomekiller.app.setlists.SetlistStore
-        private set
     lateinit var practice: com.metronomekiller.app.practice.PracticeController
         private set
 
@@ -30,7 +28,9 @@ class App : Application() {
         metronome = MetronomeController(this, prefs)
         SongsRemoval.run(this)
         practice = com.metronomekiller.app.practice.PracticeController(this, metronome)
-        setlists = com.metronomekiller.app.setlists.SetlistStore(java.io.File(filesDir, "setlists.json"))
+        // Setlists were removed (build 32): delete the saved file. LEARN: delete() just
+        // returns false if it's already gone, so this is safe to run every launch.
+        java.io.File(filesDir, "setlists.json").delete()
     }
 
     companion object {

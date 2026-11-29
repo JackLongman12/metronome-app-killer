@@ -25,9 +25,6 @@ enum NowPlaying {
         c.togglePlayPauseCommand.addTarget { _ in run { $0.togglePlay() } }
         c.playCommand.addTarget { _ in run { if !$0.isPlaying { $0.togglePlay() } } }
         c.pauseCommand.addTarget { _ in run { if $0.isPlaying { $0.togglePlay() } } }
-        // ⏭ / ⏮: the next / previous setlist item, if you're playing through one.
-        c.nextTrackCommand.addTarget { _ in run { $0.stepSetlist(1) } }
-        c.previousTrackCommand.addTarget { _ in run { $0.stepSetlist(-1) } }
     }
 
     nonisolated private static func run(_ f: @escaping @MainActor (AppState) -> Void) -> MPRemoteCommandHandlerStatus {
