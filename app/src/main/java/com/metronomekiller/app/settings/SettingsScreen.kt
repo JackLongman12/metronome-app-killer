@@ -134,7 +134,7 @@ fun SettingsScreen(
                 }
             },
         )
-        Toggle("Check when the app opens", "New builds from GitHub install in one tap", auto, updates::setAutoCheck)
+        Toggle("Update automatically", "New builds download from GitHub and install when you leave the app (never while it's playing)", auto, updates::setAutoCheck)
 
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = MaterialTheme.colorScheme.outlineVariant)
         SectionLabel("About")

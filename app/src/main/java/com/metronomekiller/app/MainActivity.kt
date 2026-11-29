@@ -119,6 +119,8 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         metronome.setForeground(false)
+        // A quietly downloaded update installs now, while you're not looking (never mid-click).
+        updates.onAppHidden(metronome.state.value.playing)
     }
 
     override fun onResume() {

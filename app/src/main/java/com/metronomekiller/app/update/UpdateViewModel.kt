@@ -66,7 +66,9 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             _state.value = try {
                 val latest = UpdateChecker.fetchLatest()
                 if (latest != null && latest.versionCode > BuildConfig.VERSION_CODE) {
-                    _showDialog.value = true
+                    // Seamless path: download quietly now, install when you leave the app.
+                    if (silent && UpdateInstaller.canUpdateSilently(getApplication())) prepareQuietly(latest)
+                    else _showDialog.value = true
                     UpdateState.Available(latest)
                 } else UpdateState.UpToDate
             } catch (e: Exception) {
@@ -96,6 +98,34 @@ class UpdateViewModel(app: Application) : AndroidViewModel(app) {
             } catch (e: Exception) {
                 _state.value = UpdateState.Failed(e.message ?: "Update failed")
             }
+        }
+    }
+
+    /** A downloaded update waiting for you to leave the app (see [onAppHidden]). */
+    @Volatile private var ready: File? = null
+
+    /**
+     * LEARN: installing replaces the running app, which would cut off the click.
+     * So the quiet path only downloads here; [onAppHidden] installs it later,
+     * when the app is in the background and not playing. No dialog, no prompt.
+     */
+    private fun prepareQuietly(info: ReleaseInfo) {
+        viewModelScope.launch {
+            runCatching {
+                val apk = File(updateDir, "build-${info.versionCode}.apk")
+                UpdateChecker.download(info, apk) {}
+                ready = apk
+            } // a failed quiet download just waits for the next launch
+        }
+    }
+
+    /** The app went to the background. Installs a waiting update unless the metronome is playing. */
+    fun onAppHidden(playing: Boolean) {
+        val apk = ready ?: return
+        if (playing) return // try again next time you leave the app
+        ready = null
+        viewModelScope.launch {
+            runCatching { UpdateInstaller.install(getApplication(), apk) }
         }
     }
 

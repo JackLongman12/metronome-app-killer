@@ -26,6 +26,19 @@ object UpdateInstaller {
     fun canInstall(context: Context): Boolean =
         context.packageManager.canRequestPackageInstalls()
 
+    /**
+     * True when Android will install our update with no "Do you want to update?"
+     * prompt: Android 12+, install permission given, and this app installed the
+     * current version itself (it's the "installer of record"). The very first
+     * update after installing from a browser or file manager still asks once.
+     */
+    fun canUpdateSilently(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || !canInstall(context)) return false
+        return runCatching {
+            context.packageManager.getInstallSourceInfo(context.packageName).installingPackageName == context.packageName
+        }.getOrDefault(false)
+    }
+
     /** Opens the "Install unknown apps" toggle for this app. */
     fun openInstallPermissionSettings(context: Context) {
         context.startActivity(
@@ -47,6 +60,9 @@ object UpdateInstaller {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
             }
+            // Android 14+: claim "update ownership", so later updates keep coming
+            // from us silently (another store would have to ask you first).
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) setRequestUpdateOwnership(true)
         }
         val sessionId = installer.createSession(params)
         installer.openSession(sessionId).use { session ->
